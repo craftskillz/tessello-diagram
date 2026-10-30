@@ -38,12 +38,43 @@ window.addEventListener("message", ({ data }) => {
   else window.__requests.sent++;
 });`;
 
+/** In the top frame, holds the next request to read a diagram from the Host, so that the Host answers it only when `__holdRead.release()` is called. */
+const HOLD_READ = `if (window === window.top) {
+  const held = [];
+  let holding = false;
+  window.__holdRead = {
+    start: () => { holding = true; },
+    held: () => held.length,
+    release: () => { holding = false; for (const event of held.splice(0)) window.dispatchEvent(new MessageEvent("message", { data: event.data, origin: event.origin, source: event.source })); },
+  };
+  window.addEventListener("message", (event) => {
+    const { data } = event;
+    if (!holding || typeof data !== "object" || data === null || data.tessello !== 1 || data.type !== "storage.get" || !String(data.payload?.key).startsWith("diagram:")) return;
+    event.stopImmediatePropagation();
+    held.push(event);
+  }, true);
+}`;
+
 /** A page in a new browser context, slowed down by E2E_CPU_SLOWDOWN. */
 async function newPage(): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await slowDownCpu(page);
   await page.addInitScript(COUNT_REQUESTS);
+  await page.addInitScript(HOLD_READ);
   return page;
+}
+
+type HoldRead = { start(): void; held(): number; release(): void };
+
+/**
+ * Runs `action`, which has the Module read a diagram, and holds that read: the Host answers it only when the returned
+ * function is called. For what the User does while the View reads the diagrams again.
+ */
+export async function holdingRead(page: Page, action: () => unknown) {
+  await page.evaluate(() => (window as unknown as { __holdRead: HoldRead }).__holdRead.start());
+  await action();
+  await until(() => page.evaluate(() => (window as unknown as { __holdRead: HoldRead }).__holdRead.held() > 0), "the Module to read a diagram");
+  return () => page.evaluate(() => (window as unknown as { __holdRead: HoldRead }).__holdRead.release());
 }
 
 type Requests = { sent: number; answered: number };

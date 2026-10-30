@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addRectangle, answered, at, clickAt, drag, dragHandle, newDiagram, openView, pointOn, reload, saved, sidebar, stored, storedDiagram, storedIndex, tool, useBrowser } from "./diagram.ts";
+import { addRectangle, answered, at, clickAt, drag, dragHandle, holdingRead, newDiagram, openView, pointOn, reload, saved, sidebar, stored, storedDiagram, storedIndex, tool, useBrowser } from "./diagram.ts";
 
 useBrowser();
 
@@ -67,6 +67,37 @@ test("undoes a move, a waypoint and a rename one by one, redoes them all, and fi
   await page.getByRole("img", { name, exact: true }).waitFor();
   assert.deepEqual(await state(), done);
   assert.equal(await field.inputValue(), "Renamed");
+});
+
+test("an undo made while the View reads the diagrams again is kept, written and still undoable", async () => {
+  const opened = await openView();
+  const { page, host, surface } = opened;
+  await newDiagram(opened, "Plan");
+  await addRectangle(opened, 0, 0, "A");
+  await saved(host, async () => drag(page, await at(page, 0, 0), await at(page, 0, 100)));
+  await saved(host, async () => drag(page, await at(page, 0, 100), await at(page, 0, 200)));
+  const position = async () => (await storedDiagram(host)).shapes[0].y;
+  const moved = await position();
+
+  // Shown again, the View reads the diagram; the User undoes before the Host answers.
+  const release = await holdingRead(page, () => {
+    surface.setVisible(false);
+    surface.setVisible(true);
+  });
+  await saved(host, async () => {
+    await page.keyboard.press("ControlOrMeta+z");
+    await release();
+  });
+  const undone = await position();
+  assert.ok(undone < moved, "the undo is written");
+  await clickAt(page, 0, 300);
+  assert.equal(await position(), undone, "the diagram read does not overwrite it");
+
+  // The history was kept: another undo goes one step further, and a redo comes back.
+  await saved(host, () => page.keyboard.press("ControlOrMeta+z"));
+  assert.ok((await position()) < undone);
+  await saved(host, () => page.keyboard.press("ControlOrMeta+Shift+z"));
+  assert.equal(await position(), undone);
 });
 
 test("Ctrl+Z in the title field undoes the typing, not the diagram", async () => {

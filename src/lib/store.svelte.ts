@@ -111,7 +111,7 @@ export function connectStore(host: ConnectedModule): void {
 /**
  * Reads the list and opens a diagram: a new one when the params ask for it, else the one asked for by the params, else
  * the one already open, else the most recently changed. The reading waits for the writes queued before it; a diagram
- * whose last change could not be saved, or is still being written, stays as it is on screen.
+ * whose last change could not be saved, or is still being written when the reading ends, stays as it is on screen.
  */
 export const load = (): Promise<void> => queue(read);
 
@@ -120,7 +120,11 @@ async function read(): Promise<void> {
     const stored = await storage.readIndex();
     const libraries = await storage.readLibraries();
     const defaults = await storage.readDefaults();
-    // Writes queued after this reading are newer than what it read.
+    const asked = requested;
+    requested = undefined;
+    const wanted = toOpen(stored, asked);
+    const diagram = wanted ? await storage.readDiagram(wanted) : null;
+    // Nothing is awaited from here on: a change made during the readings above is written after this reading, so it is newer than what it read.
     const unwritten = Boolean(status.saveError) || status.saving > 0;
     // Libraries and defaults whose last change is not written stay as they are on screen, as a diagram does.
     if (!unwritten) {
@@ -130,9 +134,9 @@ async function read(): Promise<void> {
     }
     const unsaved = unwritten ? diagrams.open : null;
     diagrams.list = unsaved ? [...stored.filter((entry) => entry.id !== unsaved.id), entryOf(unsaved)] : stored;
-    const id = [requested, diagrams.open?.id].find((id) => id && diagrams.list.some((entry) => entry.id === id)) ?? mostRecent()?.id;
-    requested = undefined;
-    if (!(unsaved && id === unsaved.id)) show(id ? await storage.readDiagram(id) : null);
+    // A diagram the User opened from the list during the readings stays open, rather than the one read.
+    const id = toOpen(diagrams.list, asked);
+    if (!(unsaved && id === unsaved.id) && diagram?.id === id) show(diagram);
     status.loadError = "";
     status.loaded = true;
     // Not awaited: its write is queued after this reading.
@@ -162,7 +166,10 @@ function show(diagram: Diagram | null): void {
 
 const entryOf = ({ id, title, updatedAt }: Diagram): DiagramEntry => ({ id, title, updatedAt });
 
-const mostRecent = () => diagrams.list.reduce<DiagramEntry | undefined>((best, entry) => (!best || entry.updatedAt > best.updatedAt ? entry : best), undefined);
+/** The diagram of a list to open: the one asked for, else the one already open, else the most recently changed. */
+const toOpen = (list: DiagramEntry[], asked: string | undefined) => [asked, diagrams.open?.id].find((id) => id && list.some((entry) => entry.id === id)) ?? mostRecent(list)?.id;
+
+const mostRecent = (list: DiagramEntry[]) => list.reduce<DiagramEntry | undefined>((best, entry) => (!best || entry.updatedAt > best.updatedAt ? entry : best), undefined);
 
 /** Applies the params the View was opened with: `new` creates a diagram, and `id` opens that diagram. */
 export function applyParams(params: Record<string, string> = {}): void {
