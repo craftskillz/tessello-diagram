@@ -431,7 +431,7 @@ test("selects a cell of a selected table, styles it from the panel, then extends
   assert.equal(await size.inputValue(), "24");
 });
 
-test("a column bar and a row bar select a column and a row; Escape returns to the table, whose style then erases those of its cells", async () => {
+test("a column bar and a row bar select a column and a row; Escape returns to the table, whose style then erases the same keys from its cells", async () => {
   const opened = await openView();
   const { page, host } = opened;
   const table = await selectedTable(opened);
@@ -457,7 +457,8 @@ test("a column bar and a row bar select a column and a row; Escape returns to th
   await saved(host, () => page.getByRole("button", { name: "Blue", exact: true }).click());
   const after = (await storedDiagram(host)).shapes[0];
   assert.equal(after.color, "c-blue");
-  assert.ok(after.cellStyles!.every((row) => row.every((style) => Object.keys(style).length === 0)), "no cell keeps its own style");
+  assert.ok(after.cellStyles!.every((row) => row.every((style) => style.color === undefined)), "no cell keeps its own color");
+  assert.deepEqual(after.cellStyles!.map((row) => row[1]), [{ italic: true }, { italic: true }, { italic: true }], "the cells keep the keys the table did not change");
 
   // A click outside the table also gives the selection back to the whole table.
   await page.getByRole("button", { name: "Select column 1" }).click();

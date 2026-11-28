@@ -97,9 +97,16 @@ export function styleCells(shape: Shape, range: CellRange, change: CellStyle): C
   return tableOf(shape).cellStyles.map((row, r) => row.map((style, c) => (inRange(range, r, c) ? { ...style, ...applied } : { ...style })));
 }
 
-/** What to assign on a table shape to style it as a whole: the change as its own style, and no own style left on any cell. */
+/** What to assign on a table shape to style it as a whole: the change as its own style, and the changed keys erased from the own style of every cell, which keeps the others. */
 export function styleTable(shape: Shape, change: CellStyle): Partial<Shape> {
-  return { ...clampedChange(change), cellStyles: tableOf(shape).cellStyles.map((row) => row.map(() => ({}))) };
+  const changed = Object.keys(change);
+  const cellStyles = tableOf(shape).cellStyles.map((row) => row.map((style) => Object.fromEntries(Object.entries(style).filter(([key]) => !changed.includes(key)))));
+  return { ...clampedChange(change), cellStyles };
+}
+
+/** What to assign on a table shape for none of its cells to keep an own style. */
+export function withoutCellStyles(shape: Shape): Partial<Shape> {
+  return { cellStyles: tableOf(shape).cellStyles.map((row) => row.map(() => ({}))) };
 }
 
 /** The value of a style key that every cell of the range shows, or undefined when they differ. */

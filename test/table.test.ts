@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { type Shape, newShape } from "../src/lib/diagram.ts";
-import { clipRange, MAX_CELLS, MIN_COLUMN, MIN_ROW, cellAt, cellBox, cellStyleOf, columnEdges, columnRange, dragRowSeparator, dragSeparator, inRange, rangeBetween, resizeCorner, resizeSide, rowEdges, rowRange, setColumnCount, setRowCount, sharedCellStyle, styleCells, styleTable, tableAnchors, tableOf, wholeRange } from "../src/lib/table.ts";
+import { clipRange, MAX_CELLS, MIN_COLUMN, MIN_ROW, cellAt, cellBox, cellStyleOf, columnEdges, columnRange, dragRowSeparator, dragSeparator, inRange, rangeBetween, resizeCorner, resizeSide, rowEdges, rowRange, setColumnCount, setRowCount, sharedCellStyle, styleCells, styleTable, tableAnchors, tableOf, wholeRange, withoutCellStyles } from "../src/lib/table.ts";
 
 /** A table of 240 × 90 centered on (100, 50): three columns of 60, 60 and 120, and three rows of 30. */
 function table(fields: Partial<Shape> = {}): Shape {
@@ -285,9 +285,20 @@ describe("the style of the cells of a table", () => {
     assert.deepEqual(next, [[{}, { color: "c-blue", bold: true, fontSize: 20 }, {}], [{}, {}, { italic: true }]]);
   });
 
-  test("styling the whole table sets its own style and erases that of all its cells", () => {
-    const change = styleTable(styled(), { color: "c-red", underline: true, fontSize: 0 });
-    assert.deepEqual(change, { color: "c-red", underline: true, fontSize: 6, cellStyles: [[{}, {}, {}], [{}, {}, {}]] });
+  test("styling the whole table sets its own style and erases, from all its cells, only the keys it changes", () => {
+    const change = styleTable(styled(), { underline: true, fontSize: 0 });
+    assert.deepEqual(change, { underline: true, fontSize: 6, cellStyles: [[{}, { color: "c-blue", bold: true }, {}], [{}, {}, {}]] });
+  });
+
+  test("changing the text size of the whole table keeps the colors of its cells", () => {
+    const shape = styled();
+    Object.assign(shape, styleTable(shape, { fontSize: 30 }));
+    assert.equal(cellStyleOf(shape, 0, 1).color, "c-blue");
+    assert.equal(cellStyleOf(shape, 0, 1).fontSize, 30);
+  });
+
+  test("a table stripped of its cell styles has no own style left on any cell", () => {
+    assert.deepEqual(withoutCellStyles(styled()), { cellStyles: [[{}, {}, {}], [{}, {}, {}]] });
   });
 
   test("a range shares a value when its cells have the same one, own or followed", () => {

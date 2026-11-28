@@ -16,7 +16,7 @@
   import { captionOf } from "../lib/images.ts";
   import { outlineOf, paletteOf, pictureKeyOf, placeCustomShape } from "../lib/library.ts";
   import { creation, diagrams, followLink, goBack, images, insertImage, redo, requestImages, save, shapeLibraries, type Tool, ui, undo } from "../lib/store.svelte.ts";
-  import { type CellRange, cellAnchors, cellAt, cellBox, cellStyleOf, clipRange, columnEdges, columnRange, dragRowSeparator, dragSeparator, rangeBetween, resizeCorner, resizeSide, rowEdges, rowRange, styleTable, tableOf } from "../lib/table.ts";
+  import { type CellRange, cellAnchors, cellAt, cellBox, cellStyleOf, clipRange, columnEdges, columnRange, dragRowSeparator, dragSeparator, rangeBetween, resizeCorner, resizeSide, rowEdges, rowRange, tableOf, withoutCellStyles } from "../lib/table.ts";
   import { canvasMeasure, LABEL_PAD, layoutLabel, LINE_HEIGHT } from "../lib/text.ts";
   import ArrowPanel from "./ArrowPanel.svelte";
   import ArrowView from "./ArrowView.svelte";
@@ -832,7 +832,7 @@
       selectedArrows.filter((arrow) => !arrow.locked),
     );
     // The style of a table is that of its cells too: a pasted one erases their own.
-    if (ui.style.kind === "shape") for (const shape of selectedShapes) if (shape.type === "table" && !shape.locked) Object.assign(shape, styleTable(shape, {}));
+    if (ui.style.kind === "shape") for (const shape of selectedShapes) if (shape.type === "table" && !shape.locked) Object.assign(shape, withoutCellStyles(shape));
     void save();
   }
 
